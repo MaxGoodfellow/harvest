@@ -18,6 +18,8 @@
 
   let S = { map: null, toks: [], turn: null, round: 0, count: true, range: true, grid: true, gridC: '#000000', gridA: 45, live: true };
   let maps = [];
+  let battle = null; // the open one: {id, name, onTable}; S is its state
+  let library = []; // summaries of all battles, loaded when the library opens
   let version = 0;
   let ready = false;
   let history = [];
@@ -52,8 +54,23 @@
     }
   }
   function sessionGone() {
+    $('#lib').close();
     loggedOut = true;
     banner('Je sessie is verlopen; je laatste wijziging is niet opgeslagen.', true);
+  }
+
+  // For everything except saving S: gives the answer, or null after telling
+  // the DM what went wrong.
+  async function send(method, path, body) {
+    const res = await api(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body),
+    }).catch(() => null);
+    if (res?.ok) return res.json();
+    if (res?.status === 401 || res?.status === 403) sessionGone();
+    else toast((await res?.json().catch(() => null))?.error || 'Dat lukt nu niet. Probeer het nog eens.');
+    return null;
   }
 
   function save() {
@@ -66,7 +83,7 @@
     dirty = false;
     clearTimeout(timer);
     try {
-      const res = await api('state', {
+      const res = await api(`battles/${battle.id}/state`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ state: S, version, client: me }),
@@ -74,8 +91,10 @@
       if (res.status === 401 || res.status === 403) sessionGone();
       else if (res.status === 409) {
         dirty = false;
-        take(await res.json());
-        toast('De tafel was net in een ander venster gewijzigd. Je ziet nu die stand.');
+        const snap = await res.json();
+        const same = snap.battle.id === battle.id;
+        take(snap);
+        toast(same ? 'Dit gevecht was net in een ander venster gewijzigd. Je ziet nu die stand.' : 'Dat gevecht bestaat niet meer. Je ziet nu de tafel.');
       } else if (res.ok) {
         version = (await res.json()).version;
         banner('');
@@ -91,27 +110,49 @@
     if (dirty) flush();
   }
 
-  // Someone else's version of the table.
+  // Another window's version, or another battle.
   function take(snap) {
     const before = S.map;
+    const other = snap.battle.id !== battle?.id;
+    battle = snap.battle;
+    if (other) {
+      sel = null;
+      queue = [];
+      aligning = false;
+    }
+    remembered();
     maps = snap.maps;
     S = snap.state;
     version = snap.version;
     history = [];
     queue = queue.filter(tok);
     paint();
-    if (S.map !== before) board.fit();
+    if (other || S.map !== before) board.fit();
+  }
+
+  // A battle in preparation is in the address, so a reload opens it again.
+  function remembered() {
+    window.history.replaceState(null, '', battle.onTable ? window.location.pathname : `?gevecht=${battle.id}`);
   }
 
   let events;
   function connect() {
-    events = new EventSource(`${base}/battle/api/events`);
+    const id = battle?.id || new URLSearchParams(window.location.search).get('gevecht');
+    events = new EventSource(`${base}/battle/api/events${id ? `?battle=${encodeURIComponent(id)}` : ''}`);
     events.onmessage = (e) => {
       const snap = JSON.parse(e.data);
-      if (!ready) {
+      if (!ready || snap.battle.id !== battle.id) {
+        const gone = ready;
         ready = true;
+        dirty = false;
         take(snap);
+        if (gone) toast('Dat gevecht bestaat niet meer. Je ziet nu de tafel.');
         return;
+      }
+      if (JSON.stringify(battle) !== JSON.stringify(snap.battle)) {
+        battle = snap.battle;
+        remembered();
+        draw();
       }
       if (snap.client !== me && snap.version > version && !dirty && !saving && !board.busy()) take(snap);
       else if (JSON.stringify(maps) !== JSON.stringify(snap.maps)) {
@@ -122,6 +163,28 @@
     events.onerror = () => {
       if (events.readyState === EventSource.CLOSED && !loggedOut) setTimeout(connect, 3000);
     };
+  }
+
+  // Waits until the open battle is saved, so switching never loses anything.
+  async function saved() {
+    for (let i = 0; i < 100 && (dirty || saving); i += 1) await new Promise((done) => setTimeout(done, 50));
+    if (!dirty && !saving) return true;
+    toast('Je laatste wijziging is nog niet opgeslagen. Probeer het zo nog eens.');
+    return false;
+  }
+  async function openBattle(id) {
+    if (id === battle?.id) return true;
+    if (!(await saved())) return false;
+    events.close();
+    ready = false;
+    battle = { id, name: '', onTable: false };
+    S = { ...S, map: null, toks: [], turn: null, round: 0 };
+    history = [];
+    sel = null;
+    queue = [];
+    aligning = false;
+    connect();
+    return true;
   }
 
   /* ---------- changes ---------- */
@@ -161,11 +224,21 @@
     want = true;
     setTimeout(() => want && !down && paint());
   }
+  // Redrawing keeps the focus and what is being typed.
+  function redraw(fn) {
+    const active = document.activeElement;
+    const id = active?.closest?.('#pfight,#pmap,.cards') && active.id;
+    const typed = id && active.matches('input:not([type=checkbox])') && active.value !== active.defaultValue ? active.value : null;
+    fn();
+    const again = id && document.getElementById(id);
+    if (again) {
+      again.focus({ preventScroll: true });
+      if (typed !== null) again.value = typed;
+      else if (again.matches('input[type=number]')) again.select();
+    }
+  }
   function paint() {
     want = false;
-    const active = document.activeElement;
-    const id = active?.closest?.('#pfight,#pmap') && active.id;
-    const typed = id && active.matches('input:not([type=checkbox])') && active.value !== active.defaultValue ? active.value : null;
     if (!tok(sel)) sel = null;
     queue = queue.filter(tok);
     for (const t of ['fight', 'add', 'map']) {
@@ -173,20 +246,31 @@
       $(`#tab-${t}`).setAttribute('aria-selected', t === tab);
     }
     const top = $('#pfight').scrollTop;
-    $('#pfight').innerHTML = fightPane();
-    $('#pfight').scrollTop = top;
-    $('#pmap').innerHTML = mapPane();
-    const again = id && document.getElementById(id);
-    if (again) {
-      again.focus({ preventScroll: true });
-      if (typed !== null) again.value = typed;
-      else if (again.matches('input[type=number]')) again.select();
-    }
+    redraw(() => {
+      $('#pfight').innerHTML = fightPane();
+      $('#pfight').scrollTop = top;
+      $('#pmap').innerHTML = mapPane();
+    });
+    paintWhich();
     $('#undo').disabled = !history.length;
     $('#live').checked = S.live;
+    $('#l-live').hidden = !battle?.onTable;
     $('#empty').hidden = !ready || Boolean(curMap());
     board.draw();
     hint();
+  }
+
+  let which = '';
+  function paintWhich() {
+    const html = !battle?.name
+      ? ''
+      : battle.onTable
+        ? `<strong>${esc(battle.name)}</strong><small>Ligt op tafel${S.live ? '' : ', spelers zien een wachtscherm'}</small>`
+        : `<strong>${esc(battle.name)}</strong><small>In voorbereiding, spelers zien dit niet</small>
+          <div class="acts"><button class="main" data-a="table">Zet op tafel</button><button data-a="totable">Terug naar de tafel</button></div>`;
+    $('#which').classList.toggle('prep', Boolean(battle?.name) && !battle.onTable);
+    if (html !== which) $('#which').innerHTML = html;
+    which = html;
   }
 
   const sizeOptions = (kind, size) =>
@@ -197,7 +281,7 @@
 
   function fightPane() {
     if (!S.toks.length) {
-      return `<p>Nog niemand op het bord. Voeg eerst je avonturiers toe; die blijven bewaard voor het volgende gevecht.</p>
+      return `<p>Nog niemand op het bord. Voeg eerst je avonturiers toe; die gaan daarna vanzelf mee naar elk nieuw gevecht.</p>
         <button class="main" data-tab="add">Avonturier of monster toevoegen</button>`;
     }
     const now = tok(S.turn);
@@ -254,9 +338,9 @@
     const m = curMap();
     const blank = !m || m.id === 'blank';
     return `<section><h2>Plattegrond</h2>
-      ${maps.length ? `<label class="lab">Kaart op tafel<select id="m-pick">${m ? '' : '<option value="" selected disabled>Kies een kaart</option>'}<option value="blank" ${m && blank ? 'selected' : ''}>Leeg grid</option>${maps.map((x) => `<option value="${Number(x.id)}" ${x.id === S.map ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+      ${maps.length ? `<label class="lab">Kaart van dit gevecht<select id="m-pick">${m ? '' : '<option value="" selected disabled>Kies een kaart</option>'}<option value="blank" ${m && blank ? 'selected' : ''}>Leeg grid</option>${maps.map((x) => `<option value="${Number(x.id)}" ${x.id === S.map ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
       <div class="acts"><button class="main" data-a="pick" id="m-new">Plattegrond inladen</button>${blank ? '' : '<button data-a="delmap" id="m-del">Verwijder deze kaart</button>'}</div>
-      <p class="dim">Wil je een kaart voorbereiden zonder dat spelers meekijken? Zet dan bovenaan "Spelers kijken mee" uit.</p></section>
+      <p class="dim">Wil je iets voorbereiden zonder dat spelers het zien? Maak dan een nieuw gevecht in de bibliotheek.</p></section>
     ${
       blank
         ? ''
@@ -285,8 +369,12 @@
     const el = $('#toast');
     el.textContent = text;
     el.hidden = false;
+    // The open library covers the board.
+    const note = $('#lib-note');
+    note.textContent = text;
+    note.hidden = !$('#lib').open;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (el.hidden = true), 5000);
+    toastTimer = setTimeout(() => (el.hidden = note.hidden = true), 5000);
   }
 
   /* ---------- on the board ---------- */
@@ -465,16 +553,13 @@
     const usual = [140, 100, 70, 150, 72, 64, 50, 128, 200, 256];
     return usual.find((c) => w % c === 0 && h % c === 0 && w / c >= 8 && w / c <= 80) || Math.max(8, w / 24);
   }
-  let busy = false;
-  async function loadFile(file) {
-    if (!file || busy || !ready) return;
-    busy = true;
+  // Puts an image in the library -> {map, found, w, h, cell}, or null.
+  async function upload(file) {
     try {
-      toast('Kaart wordt ingeladen…');
       const bitmap = await createImageBitmap(file).catch(() => null);
       if (!bitmap) {
-        toast('Deze afbeelding kan niet worden gelezen. Gebruik PNG, JPG, WebP of GIF.');
-        return;
+        toast(`${file.name || 'Deze afbeelding'} kan niet worden gelezen. Gebruik PNG, JPG, WebP of GIF.`);
+        return null;
       }
       const { width: w, height: h } = bitmap;
       const found = window.detectGrid(bitmap);
@@ -485,40 +570,133 @@
       const res = await api(`maps?${new URLSearchParams({ name, w, h, ...grid })}`, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
       if (res.status === 401 || res.status === 403) {
         sessionGone();
-        return;
+        return null;
       }
       if (res.status === 413) {
         toast('De server weigert dit bestand omdat het te groot is. Verklein de afbeelding, of verhoog client_max_body_size in nginx.');
-        return;
+        return null;
       }
       if (!res.ok) {
         toast(`Inladen mislukt: ${(await res.json().catch(() => ({}))).error || res.status}`);
-        return;
+        return null;
       }
       const map = await res.json();
       if (!maps.some((m) => m.id === map.id)) maps.push(map);
-      tab = 'map';
-      useMap(map.id);
-      toast(found ? `Grid herkend: ongeveer ${Math.round(w / grid.cell)} bij ${Math.round(h / grid.cell)} vakjes. Klopt het niet, leg het dan zelf gelijk.` : 'Kaart geladen. Leg nu het grid gelijk.');
+      return { map, found };
     } catch (err) {
       toast(`Inladen mislukt: ${err.message}`);
-    } finally {
-      busy = false;
+      return null;
     }
   }
+  let busy = false;
+  // With the library open, images are only added to it. Otherwise the first one
+  // becomes the map of the open battle.
+  async function loadFiles(list) {
+    const files = [...(list || [])];
+    if (!files.length || busy || !ready) return;
+    busy = true;
+    if ($('#lib').open) {
+      const added = [];
+      for (const [i, file] of files.entries()) {
+        toast(files.length > 1 ? `Kaart ${i + 1} van ${files.length} wordt ingeladen…` : 'Kaart wordt ingeladen…');
+        const done = await upload(file);
+        if (done) added.push(done);
+      }
+      paintLibrary();
+      const unsure = added.filter((a) => !a.found).map((a) => a.map.name);
+      if (added.length === files.length) {
+        toast(`${added.length === 1 ? 'Kaart toegevoegd' : `${added.length} kaarten toegevoegd`}.${unsure.length ? ` Geen vakjes herkend op ${unsure.join(', ')}: leg daar het grid nog gelijk.` : ''}`);
+      } else if (added.length) toast(`${added.length} van de ${files.length} kaarten toegevoegd; de rest is niet gelukt.`);
+    } else {
+      toast('Kaart wordt ingeladen…');
+      const target = battle.id;
+      const done = await upload(files[0]);
+      if (done && battle.id === target && ready) {
+        const { map, found } = done;
+        tab = 'map';
+        useMap(map.id);
+        toast(found ? `Grid herkend: ongeveer ${Math.round(map.w / map.cell)} bij ${Math.round(map.h / map.cell)} vakjes. Klopt het niet, leg het dan zelf gelijk.` : 'Kaart geladen. Leg nu het grid gelijk.');
+      }
+    }
+    busy = false;
+  }
   $('#file').onchange = (e) => {
-    loadFile(e.target.files[0]);
+    loadFiles(e.target.files);
     e.target.value = '';
   };
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => {
     e.preventDefault();
-    loadFile(e.dataTransfer?.files[0]);
+    loadFiles(e.dataTransfer?.files);
   });
   addEventListener('paste', (e) => {
     const image = [...(e.clipboardData?.files || [])].find((f) => /^image\//.test(f.type));
-    if (image) loadFile(image);
+    if (image) loadFiles([image]);
   });
+
+  /* ---------- library ---------- */
+  const thumb = (id) => {
+    const m = maps.find((x) => x.id === id);
+    return m ? `<img src="${esc(base + m.file)}" alt="" loading="lazy" decoding="async">` : `<span class="nomap">${id === 'blank' ? 'Leeg grid' : 'Nog geen kaart'}</span>`;
+  };
+  const nameField = (kind, x) =>
+    `<input id="${kind}-${Number(x.id)}" data-rename="${kind}" maxlength="100" value="${esc(x.name)}" aria-label="Naam van ${kind === 'battle' ? 'dit gevecht' : 'deze kaart'}">`;
+
+  function battleCard(b) {
+    const monsters = b.monsters.map((m) => esc(m.count > 1 ? `${m.count}× ${m.name}` : m.name)).join(', ');
+    return `<article data-lib="${Number(b.id)}" class="${b.onTable ? 'live' : ''}">${thumb(b.map)}
+      <div>${nameField('battle', b)}
+      <p>${b.onTable ? '<strong>Op tafel.</strong> ' : ''}${b.round ? `Ronde ${Number(b.round)}. ` : ''}${monsters || 'Nog geen monsters'}</p>
+      <div class="acts"><button id="open-${Number(b.id)}" data-a="open">${b.id === battle?.id ? 'Verder' : 'Openen'}</button>
+      ${b.onTable ? '' : `<button id="table-${Number(b.id)}" data-a="table">Zet op tafel</button>`}<button id="copy-${Number(b.id)}" data-a="copy">Kopie</button>
+      ${b.onTable ? '' : `<button id="delb-${Number(b.id)}" data-a="delbattle">Verwijderen</button>`}</div></div></article>`;
+  }
+  function mapCard(m) {
+    const used = library.filter((b) => b.map === m.id).length;
+    return `<article data-lib="${Number(m.id)}">${thumb(m.id)}
+      <div>${nameField('map', m)}
+      <p>${Math.round(m.w / m.cell)} bij ${Math.round(m.h / m.cell)} vakjes${used ? `, in ${used} ${used === 1 ? 'gevecht' : 'gevechten'}` : ''}</p>
+      <div class="acts"><button id="with-${Number(m.id)}" data-a="withmap">Nieuw gevecht</button>${used ? '' : `<button id="delm-${Number(m.id)}" data-a="delfrom">Verwijderen</button>`}</div></div></article>`;
+  }
+  let libHtml = '';
+  function paintLibrary() {
+    const battles = library.map(battleCard).join('');
+    const mapCards = [...maps].reverse().map(mapCard).join('') || '<p>Nog geen kaarten.</p>';
+    if (battles + mapCards !== libHtml) {
+      libHtml = battles + mapCards;
+      redraw(() => {
+        $('#lib-battles').innerHTML = battles;
+        $('#lib-maps').innerHTML = mapCards;
+      });
+    }
+    const pick = $('#b-map');
+    const { value } = pick;
+    pick.innerHTML = `<option value="">Later kiezen</option><option value="blank">Leeg grid</option>${[...maps].reverse().map((m) => `<option value="${Number(m.id)}">${esc(m.name)}</option>`).join('')}`;
+    pick.value = value;
+    if (pick.selectedIndex < 0) pick.value = '';
+  }
+  async function loadLibrary() {
+    const list = await send('GET', 'battles');
+    if (list) library = list;
+    paintLibrary();
+  }
+  async function newBattle(options) {
+    if (!(await saved())) return; // the party comes from the table as it is now
+    const made = await send('POST', 'battles', options);
+    if (!made || !(await openBattle(made.id))) return;
+    tab = options.map ? 'add' : 'fight';
+    $('#lib').close();
+    toast(`"${options.name}" staat klaar om voor te bereiden.`);
+  }
+  const libItem = (b) => Number(b.closest('[data-lib]').dataset.lib);
+  $('#newbattle').onsubmit = async (e) => {
+    e.preventDefault();
+    const map = $('#b-map').value;
+    const name = $('#b-name').value.trim();
+    if (!name || !ready) return;
+    await newBattle({ name, map: map === '' ? null : map === 'blank' ? map : Number(map) });
+    if (!$('#lib').open) e.target.reset();
+  };
 
   /* ---------- buttons ---------- */
   function sure(button, fn) {
@@ -531,8 +709,63 @@
       button.textContent = text;
     }, 3000);
   }
+  function pickFiles(multiple) {
+    $('#file').multiple = multiple;
+    $('#file').click();
+  }
   const actions = {
-    pick: () => $('#file').click(),
+    library() {
+      actions.stop();
+      $('#lib').showModal();
+      $('#lib-note').hidden = true;
+      loadLibrary();
+    },
+    closelib: () => $('#lib').close(),
+    pickmany: () => pickFiles(true),
+    async open(b) {
+      if (await openBattle(libItem(b))) $('#lib').close();
+    },
+    // From a library card, or for the battle that is open. Asks twice: the
+    // players see the result at once.
+    table: (b) =>
+      sure(b, async () => {
+        const id = b.closest('[data-lib]') ? libItem(b) : battle.id;
+        if (!(await saved()) || !(await send('POST', `battles/${id}/table`)) || !(await openBattle(id))) return;
+        tab = 'fight';
+        $('#lib').close();
+        toast('Dit gevecht ligt nu op tafel. Het vorige staat in de bibliotheek.');
+      }),
+    async totable() {
+      const list = await send('GET', 'battles');
+      if (list) openBattle(list.find((x) => x.onTable).id);
+    },
+    async copy(b) {
+      const from = libItem(b);
+      const name = `${library.find((x) => x.id === from).name.slice(0, 91)} (kopie)`;
+      if ((await saved()) && (await send('POST', 'battles', { name, from }))) {
+        await loadLibrary();
+        toast(`"${name}" gemaakt.`);
+      }
+    },
+    delbattle: (b) =>
+      sure(b, async () => {
+        const id = libItem(b);
+        // Leave it first, back to the table.
+        if (id === battle.id && !(await openBattle(library.find((x) => x.onTable).id))) return;
+        if (await send('DELETE', `battles/${id}`)) loadLibrary();
+      }),
+    withmap(b) {
+      const id = libItem(b);
+      return newBattle({ name: maps.find((m) => m.id === id).name, map: id });
+    },
+    delfrom: (b) =>
+      sure(b, async () => {
+        const id = libItem(b);
+        if (!(await send('DELETE', `maps/${id}`))) return;
+        maps = maps.filter((m) => m.id !== id);
+        loadLibrary();
+      }),
+    pick: () => pickFiles(false),
     blank: () => useMap('blank'),
     stop() {
       queue = [];
@@ -611,12 +844,12 @@
     delmap: (b) =>
       sure(b, async () => {
         const { id } = curMap();
+        // Refused while another battle in the library uses it.
+        if (!(await send('DELETE', `maps/${id}?battle=${battle.id}`))) return;
         useMap('blank');
         history = [];
         maps = maps.filter((m) => m.id !== id);
         paint();
-        const res = await api(`maps/${id}`, { method: 'DELETE' }).catch(() => null);
-        if (!res?.ok) toast('De kaart is niet verwijderd. Probeer het nog eens.');
       }),
   };
   document.addEventListener('click', (e) => {
@@ -648,11 +881,7 @@
       queue = [];
       tab = 'fight';
       commit(() => {
-        S.toks = S.toks.filter((t) => t.kind === 'pc');
-        S.toks.forEach((t) => {
-          R.refill(t);
-          Object.assign(t, { x: null, y: null, init: null, out: false });
-        });
+        S.toks = R.freshParty(S.toks);
         Object.assign(S, { turn: null, round: 0 });
       });
       toast('Monsters weg, avonturiers staan klaar.');
@@ -681,7 +910,19 @@
   document.addEventListener('change', (e) => {
     const el = e.target;
     const v = el.value;
-    if (el.dataset.f) {
+    if (el.dataset.rename) {
+      const kind = el.dataset.rename;
+      const id = libItem(el);
+      const item = (kind === 'map' ? maps : library).find((x) => x.id === id);
+      const name = v.trim();
+      if (!name) el.value = item.name;
+      else {
+        send('PATCH', `${kind}s/${id}`, { name }).then((ok) => {
+          if (ok) item.name = name;
+          paintLibrary();
+        });
+      }
+    } else if (el.dataset.f) {
       const t = tok(el.closest('[data-id]').dataset.id);
       if (t) commit(() => setField[el.dataset.f](t, v));
     } else if (el.dataset.m) {
@@ -732,7 +973,7 @@
     $('#l-name').textContent = mon ? 'Zoek in Harvest of typ een eigen naam' : 'Naam';
     $('#a-note').textContent = mon
       ? 'Bij meer dan één krijgen ze vanzelf een volgnummer. Laat initiatief leeg om het straks te laten rollen.'
-      : 'Avonturiers blijven bewaard als je een nieuw gevecht begint.';
+      : 'Avonturiers die op tafel liggen gaan vanzelf mee naar elk nieuw gevecht.';
     showResults([]);
     link(null);
   }
@@ -820,6 +1061,7 @@
   };
 
   addEventListener('keydown', (e) => {
+    if ($('#lib').open) return;
     if (e.target.matches?.('input,select')) {
       if (e.key === 'Enter' && e.target.dataset.f === 'init') {
         e.preventDefault();

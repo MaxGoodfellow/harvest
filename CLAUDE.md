@@ -685,7 +685,13 @@ without a login. UI language here is **Dutch** (the rest of the app stays Englis
   `creature_id` and map names are not sent.
 - **Live updates:** Server-Sent Events from `src/battle-hub.js`. Connections are
   held in memory, so run **one** pm2 instance (fork mode, no cluster).
-- **Storage:** `battles.state_json` holds the whole table state (tokens carry a
+- **Library:** every row in `battles` is a complete, named battle. Exactly one has
+  `on_table = 1` (unique key): that is the players' battle. The DM can open and
+  edit any other one (`/battle?gevecht=<id>`) without players noticing. Putting
+  one on the table brings today's party along (`joinParty`), unless it has
+  already begun; the previous battle stays in the library as it was. A map used
+  by a battle, and the battle on the table, can't be deleted.
+- **Storage:** `battles.state_json` holds the whole state of a battle (tokens carry a
   `creature_id`), validated by `src/validation/battle.js`; `version` prevents two
   admin tabs overwriting each other. Maps: `battle_maps` + files in
   `public/uploads/maps/` (not part of `db:backup`).

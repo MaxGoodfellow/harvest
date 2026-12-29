@@ -366,7 +366,7 @@ select {
 
 aside {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   border-left: 1px solid var(--line);
   background: var(--bg);
 }
@@ -889,4 +889,147 @@ body {
 .ft,
 .in {
   font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* ---- bibliotheek ---- */
+#which {
+  padding: 8px 14px;
+  line-height: 1.2;
+}
+#which:empty {
+  padding: 0;
+}
+#which strong {
+  display: block;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+#which small {
+  font-size: 14px;
+  color: var(--dim);
+}
+#which.prep {
+  background: light-dark(#dfe7fb, #22315a);
+}
+#which.prep small {
+  color: inherit;
+}
+#which .acts {
+  margin-top: 8px;
+}
+#lib {
+  width: min(1200px, calc(100vw - 24px));
+  height: calc(100dvh - 24px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+}
+#lib[open] {
+  display: flex;
+  flex-direction: column;
+}
+#lib::backdrop {
+  background: #000a;
+}
+#lib > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+#lib-title {
+  font-size: 28px;
+}
+#lib h3 {
+  font:
+    700 22px/1.1 Grenze,
+    Georgia,
+    serif;
+  margin: 0 0 10px;
+}
+#lib-note {
+  margin: 0;
+  padding: 8px 16px;
+  background: #0c2427;
+  color: #fff;
+}
+.libs {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  align-content: start;
+  gap: 28px;
+  padding: 16px;
+}
+#newbattle {
+  grid-template-columns: 2fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+.cards {
+  display: grid;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.cards article {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cards article.live {
+  box-shadow: -5px 0 0 var(--bg), -9px 0 0 var(--now);
+}
+.cards img,
+.nomap {
+  width: 120px;
+  height: 90px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--soft);
+}
+.nomap {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 14px;
+  color: var(--dim);
+}
+.cards input {
+  height: 36px;
+  font-weight: 700;
+}
+.cards p {
+  margin: 6px 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.cards button {
+  min-height: 38px;
+  padding: 0 10px;
+}
+@media (max-width: 860px) {
+  .libs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  #newbattle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cards article {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .cards img,
+  .nomap {
+    width: 72px;
+    height: 72px;
+  }
 }

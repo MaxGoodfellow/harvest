@@ -11,9 +11,10 @@
     <h1>Gevechtskaart</h1>
     <a href="<%= basePath %>/dashboard">Harvest</a>
     <a href="<%= basePath %>/" target="_blank" rel="noopener">Spelersscherm</a>
-    <label class="live"><input type="checkbox" id="live" />Spelers kijken mee</label>
+    <button id="lib-open" data-a="library">Bibliotheek</button>
+    <label class="live" id="l-live"><input type="checkbox" id="live" />Spelers kijken mee</label>
     <button id="undo" disabled title="Ctrl+Z">Ongedaan maken</button>
-    <button id="fresh">Nieuw gevecht</button>
+    <button id="fresh" title="Haalt de monsters uit dit gevecht en zet de avonturiers klaar">Leegmaken</button>
     <% if (isAuthenticated) { %>
       <form method="post" action="<%= basePath %>/logout">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
@@ -26,7 +27,7 @@
     <div id="empty" hidden>
       <h2>Leg de kaart op tafel</h2>
       <p>Laad een afbeelding van je plattegrond in. Slepen naar dit vlak of plakken werkt ook. Bestaande vakjes worden zo mogelijk herkend.</p>
-      <div><button class="main" data-a="pick">Plattegrond inladen</button><button data-a="blank">Leeg grid</button></div>
+      <div><button class="main" data-a="pick">Plattegrond inladen</button><button data-a="blank">Leeg grid</button><button data-a="library">Kies uit de bibliotheek</button></div>
     </div>
     <div id="hint" role="status" hidden><span></span><button data-a="stop">Stop</button></div>
     <div id="toast" role="status" hidden></div>
@@ -34,6 +35,7 @@
   </main>
 
   <aside>
+    <div id="which"></div>
     <nav role="tablist">
       <button role="tab" id="tab-fight" data-tab="fight">Gevecht</button>
       <button role="tab" id="tab-add" data-tab="add">Toevoegen</button>
@@ -63,6 +65,31 @@
     </div>
     <div class="pane" id="pmap" hidden></div>
   </aside>
+  <dialog id="lib" aria-labelledby="lib-title">
+    <header>
+      <h2 id="lib-title">Bibliotheek</h2>
+      <button data-a="closelib">Sluiten</button>
+    </header>
+    <p id="lib-note" role="status" hidden></p>
+    <div class="libs">
+      <section>
+        <h3>Gevechten</h3>
+        <form id="newbattle" autocomplete="off">
+          <label class="lab">Nieuw gevecht<input id="b-name" required maxlength="100" placeholder="Bijvoorbeeld: Hinderlaag bij de brug" /></label>
+          <label class="lab">Kaart<select id="b-map"></select></label>
+          <button class="main">Maak en open</button>
+        </form>
+        <p class="dim">Je avonturiers gaan vanzelf mee. Spelers zien een gevecht pas als je het op tafel zet.</p>
+        <div class="cards" id="lib-battles"></div>
+      </section>
+      <section>
+        <h3>Kaarten</h3>
+        <button class="main" data-a="pickmany">Kaarten toevoegen</button>
+        <p class="dim">Je kunt meer afbeeldingen tegelijk kiezen, of ze hierheen slepen.</p>
+        <div class="cards" id="lib-maps"></div>
+      </section>
+    </div>
+  </dialog>
   <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
 
   <script src="<%= basePath %>/js/battle-rules.js"></script>

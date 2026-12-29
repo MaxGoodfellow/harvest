@@ -44,6 +44,13 @@ const saveSchema = z.object({
   client: z.string().max(40),
 });
 
+const nameSchema = z.object({ name: z.string().trim().min(1).max(100) });
+// from = the battle to copy; otherwise an empty battle, with or without a map
+const createSchema = nameSchema.extend({
+  map: stateSchema.shape.map.default(null),
+  from: z.number().int().positive().optional(),
+});
+
 const px = z.coerce.number().finite();
 const mapSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -79,4 +86,4 @@ const BLANK_STATE = {
   live: true,
 };
 
-module.exports = { stateSchema, saveSchema, mapSchema, gridSchema, imageExtension, BLANK_STATE };
+module.exports = { stateSchema, saveSchema, nameSchema, createSchema, mapSchema, gridSchema, imageExtension, BLANK_STATE };

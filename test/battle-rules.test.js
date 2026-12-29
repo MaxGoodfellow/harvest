@@ -75,3 +75,19 @@ test('map type comes from the bytes', () => {
   assert.equal(imageExtension(Buffer.from('<svg xmlns="x"></svg>')), null);
   assert.equal(imageExtension(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(8)])), 'png');
 });
+
+test('a prepared battle gets the current party when it goes on the table', () => {
+  const table = [token({ speed: 30, act: 0, x: 7, y: 7, init: 22, out: true }), token({ id: 'new01', name: 'Kale' }), token({ id: 'mon01', kind: 'mon', name: 'Witch' })];
+  const prepared = { ...BLANK_STATE, map: 2, toks: [token({ x: 3, y: 4, init: null }), token({ id: 'mon02', kind: 'mon', name: 'Ogre' })] };
+  const next = R.joinParty(prepared, table);
+  assert.deepEqual(next.toks.map((t) => t.name), ['Talia', 'Ogre', 'Kale']);
+  const [talia, , kale] = next.toks;
+  assert.deepEqual([talia.speed, talia.act, talia.x, talia.y, talia.init, talia.out], [30, 3, 3, 4, null, false]);
+  assert.deepEqual([kale.x, kale.init, kale.act], [null, null, 3]);
+  assert.equal(prepared.toks[0].speed, 25, 'input is left alone');
+});
+
+test('a battle that has begun keeps its own party', () => {
+  const begun = { ...BLANK_STATE, round: 2, turn: 'aaaa1', toks: [token({ act: 1 })] };
+  assert.deepEqual(R.joinParty(begun, [token({ speed: 40 }), token({ id: 'new01', name: 'Kale' })]), begun);
+});

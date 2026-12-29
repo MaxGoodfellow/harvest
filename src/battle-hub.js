@@ -5,12 +5,15 @@ const battlesRepo = require('./repositories/battles');
 const mapsRepo = require('./repositories/battleMaps');
 const { playerView } = require('./lib/battle-view');
 
-const clients = { admin: new Set(), player: new Set() };
+// admin: connection -> id of the battle open in that window
+const clients = { admin: new Map(), player: new Set() };
 const HEARTBEAT_MS = 20000;
 
-async function snapshot() {
-  const [{ state, version }, maps] = await Promise.all([battlesRepo.get(), mapsRepo.list()]);
-  return { state, version, maps };
+// Without an id, or when that battle is gone: the one on the table.
+async function snapshot(id = null) {
+  const [found, maps] = await Promise.all([id ? battlesRepo.getById(id) : null, mapsRepo.list()]);
+  const { state, version, ...battle } = found || (await battlesRepo.getTable());
+  return { battle, state, version, maps };
 }
 
 function publicMap(state, maps) {
@@ -25,16 +28,27 @@ const payloadFor = (role, snap) =>
 
 const write = (res, data) => res.write(`data: ${JSON.stringify(data)}\n\n`);
 
+// battle = the only battle that changed; leave it out when it concerns all.
+// A battle in preparation is never sent to the players.
 // Broadcasts run one after another, so a slow query can't make an old position
 // arrive after a newer one.
 let queue = Promise.resolve();
-function broadcast(client = null) {
+function broadcast({ client = null, battle = null } = {}) {
   queue = queue
     .then(async () => {
-      const snap = await snapshot();
-      const shared = JSON.stringify(payloadFor('player', snap));
-      for (const res of clients.player) res.write(`data: ${shared}\n\n`);
-      for (const res of clients.admin) write(res, { ...snap, client });
+      const table = await snapshot();
+      if (battle === null || battle === table.battle.id) {
+        const shared = JSON.stringify(payloadFor('player', table));
+        for (const res of clients.player) res.write(`data: ${shared}\n\n`);
+      }
+      const snaps = new Map([[table.battle.id, table]]);
+      for (const [res, id] of clients.admin) {
+        if (battle !== null && battle !== id) continue;
+        if (!snaps.has(id)) snaps.set(id, await snapshot(id));
+        const snap = snaps.get(id);
+        clients.admin.set(res, snap.battle.id);
+        write(res, { ...snap, client });
+      }
     })
     .catch((err) => console.error('battle broadcast failed:', err.message));
   return queue;
@@ -43,7 +57,7 @@ function broadcast(client = null) {
 function subscribe(role) {
   return async (req, res, next) => {
     try {
-      const snap = await snapshot();
+      const snap = await snapshot(role === 'admin' ? Number(req.query.battle) || null : null);
       res.set({
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache, no-transform',
@@ -52,7 +66,8 @@ function subscribe(role) {
       res.flushHeaders();
       res.write('retry: 2000\n\n');
       write(res, payloadFor(role, snap));
-      clients[role].add(res);
+      if (role === 'admin') clients.admin.set(res, snap.battle.id);
+      else clients.player.add(res);
       const beat = setInterval(() => res.write(': ok\n\n'), HEARTBEAT_MS);
       res.on('close', () => {
         clearInterval(beat);
@@ -66,7 +81,7 @@ function subscribe(role) {
 
 // Open streams would otherwise keep server.close() waiting forever.
 function closeAll() {
-  for (const set of Object.values(clients)) for (const res of set) res.end();
+  for (const res of [...clients.admin.keys(), ...clients.player]) res.end();
 }
 
 module.exports = { snapshot, broadcast, subscribe, closeAll };

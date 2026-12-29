@@ -66,6 +66,30 @@
     state.turn = t.id;
   }
 
+  // The adventurers of `tokens`, rested and off the map, for another battle.
+  function freshParty(tokens) {
+    return tokens
+      .filter((t) => t.kind === 'pc')
+      .map((t) => ({ ...t, act: t.max, move: 0, diag: 0, x: null, y: null, init: null, out: false }));
+  }
+
+  // A prepared battle gets today's party when it goes on the table: known
+  // adventurers are brought up to date where they stand, new ones are added.
+  // A battle that has already begun is left as it was.
+  function joinParty(state, tableTokens) {
+    if (state.round > 0 || state.turn) return { ...state };
+    const toks = state.toks.map((t) => ({ ...t }));
+    for (const pc of freshParty(tableTokens)) {
+      const known = toks.find((t) => t.kind === 'pc' && (t.id === pc.id || t.name.toLowerCase() === pc.name.toLowerCase()));
+      if (known) {
+        const { name, size, speed, max, color } = pc;
+        Object.assign(known, { name, size, speed, max, color });
+        refill(known);
+      } else toks.push(pc);
+    }
+    return { ...state, toks };
+  }
+
   // Next creature that is not out of the fight; wrapping starts a new round.
   function advance(state) {
     const o = order(state.toks);
@@ -106,5 +130,5 @@
     return [Math.max(b.x0, Math.min(b.x1 - n, x)), Math.max(b.y0, Math.min(b.y1 - n, y))];
   }
 
-  return { SIZES, sizeCode, side, label, available, order, moveCost, spend, refill, begin, advance, bounds, clamp };
+  return { SIZES, sizeCode, side, label, available, order, moveCost, spend, refill, begin, freshParty, joinParty, advance, bounds, clamp };
 });

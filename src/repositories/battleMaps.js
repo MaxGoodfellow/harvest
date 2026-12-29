@@ -31,8 +31,12 @@ async function updateGrid(id, { cell, ox, oy }) {
   ]);
 }
 
+async function rename(id, name) {
+  await pool.query('UPDATE battle_maps SET name = ? WHERE id = ?', [name, id]);
+}
+
 async function remove(id) {
   await pool.query('DELETE FROM battle_maps WHERE id = ?', [id]);
 }
 
-module.exports = { list, getById, create, updateGrid, remove };
+module.exports = { list, getById, create, updateGrid, rename, remove };
