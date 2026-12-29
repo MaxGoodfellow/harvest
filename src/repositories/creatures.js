@@ -5,7 +5,7 @@ const signatureTablesRepo = require('./signatureTables');
 
 const COLUMNS = [
   'name', 'level', 'size', 'rarity', 'creature_type', 'intelligence_category',
-  'harvest_tier', 'required_proficiency', 'campaign_id', 'source_id', 'location_id',
+  'harvest_tier', 'required_proficiency', 'speed_ft', 'speed_note', 'perception', 'campaign_id', 'source_id', 'location_id',
   'is_signature', 'is_morally_sensitive', 'use_manual_value',
   'manual_total_harvest_value_cp', 'total_harvest_value_formula', 'description', 'gm_notes',
 ];
@@ -96,6 +96,21 @@ async function list(filters = {}) {
   return rows.map((r) => ({ ...r, tags: tagsByCreature.get(r.id) || [] }));
 }
 
+// Light lookup for the battle map's monster picker: no tags or components.
+async function quickSearch(search, limit = 20) {
+  if (!search) return [];
+  const like = search.replace(/[\\%_]/g, '\\$&');
+  const [rows] = await pool.query(
+    `SELECT id, name, level, size, creature_type, speed_ft, speed_note, perception
+     FROM creatures
+     WHERE archived_at IS NULL AND name LIKE ?
+     ORDER BY name = ? DESC, name LIKE ? DESC, name, level
+     LIMIT ?`,
+    [`%${like}%`, search, `${like}%`, limit]
+  );
+  return rows;
+}
+
 async function getById(id, { includeArchived = false } = {}) {
   const where = includeArchived ? 'id = ?' : 'id = ? AND archived_at IS NULL';
   const [rows] = await pool.query(`SELECT * FROM creatures WHERE ${where}`, [id]);
@@ -181,4 +196,4 @@ async function duplicate(id) {
   return newId;
 }
 
-module.exports = { COLUMNS, list, getById, create, update, archive, unarchive, duplicate };
+module.exports = { COLUMNS, list, quickSearch, getById, create, update, archive, unarchive, duplicate };

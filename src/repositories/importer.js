@@ -13,6 +13,10 @@ const CREATURE_COLUMNS = [
   'manual_total_harvest_value_cp', 'total_harvest_value_formula', 'description', 'gm_notes',
 ];
 
+// Not part of the CSV format: only written when the import carries them, so a
+// CSV re-import doesn't wipe them.
+const BATTLE_COLUMNS = ['speed_ft', 'speed_note', 'perception'];
+
 const COMPONENT_COLUMNS = [
   'name', 'description', 'base_dc_modifier', 'use_manual_dc', 'manual_dc', 'use_fixed_value',
   'fixed_crafting_value_cp', 'value_percentage', 'sale_value_percentage', 'is_hazardous',
@@ -29,6 +33,10 @@ function pick(source, columns) {
   const data = {};
   for (const col of columns) data[col] = source[col];
   return data;
+}
+
+function pickPresent(source, columns) {
+  return pick(source, columns.filter((col) => source[col] !== undefined));
 }
 
 function altSkillNames(list) {
@@ -65,6 +73,7 @@ async function importCreature(conn, creatureData, cache) {
   const creatureId = await upsert(conn, 'creatures', ['name'], {
     name: creatureData.name,
     ...pick(creatureData, CREATURE_COLUMNS),
+    ...pickPresent(creatureData, BATTLE_COLUMNS),
   });
 
   await conn.query('DELETE FROM creature_harvest_tags WHERE creature_id = ?', [creatureId]);

@@ -42,9 +42,8 @@ The GM workflow during a session:
 > roll) a result → instantly see the degree of success and yield → optionally
 > push the harvested material into the party inventory.
 
-This is **not** a player-facing tool — no public view. Auth is off in dev for
-convenience but **must be enabled before the server is reachable by anyone else**
-(§16). The app makes no external/third-party calls; all data stays on your DB.
+One page is public: the players' screen at `BASE_PATH/` (read-only, §18).
+Everything else needs the DM login (§16). The app makes no external/third-party calls; all data stays on your DB.
 
 **Language:** the entire UI is in **English** — creature names, PF2e terms, and
 component names are English by convention. (Code, comments, and this blueprint
@@ -591,8 +590,8 @@ as networked software, not a desktop tool. The original "no auth, fully offline"
 premise is relaxed to: **single admin, but properly gated and hardened.**
 
 - **Auth seam is real, not cosmetic.** `middleware/auth.js` enforces a session
-  check when `AUTH_ENABLED=true` and is a pass-through when `false` (dev
-  convenience). Ship a minimal single-admin login (username + `ADMIN_PASSWORD_HASH`
+  check and fails closed: only an explicit `AUTH_ENABLED=false` opens it, and
+  never with `NODE_ENV=production`. `npm run auth:setup` sets the login. Ship a minimal single-admin login (username + `ADMIN_PASSWORD_HASH`
   verified with `bcrypt` or `argon2`, session in a signed cookie). **Turn auth on
   before the app is reachable by anyone but you** — never expose the unauthenticated
   app on a shared network. If multiple GMs are ever needed, the upgrade path is a
@@ -670,3 +669,26 @@ Work in this order, committing after each:
 > the five example monsters; `npm test` is green; the GM can pick the Black
 > Dragon, run an Acid Sac check, see the degree/yield, and add the result to
 > inventory — fully offline.
+
+---
+
+## 18. Battle map
+
+The DM runs fights at `/battle` (login); players follow live at `BASE_PATH/`
+without a login. UI language here is **Dutch** (the rest of the app stays English).
+
+- **Rules** (turn order, 3 actions, Strides, 5-10-5 diagonals, sizes) live only in
+  `src/lib/battle-rules.js`. It is pure and is also served to both screens.
+- **What players see** is decided only by `src/lib/battle-view.js`. It copies
+  fields one by one: anything new on a token stays private until added there.
+  Never send players the raw state. Hidden and unplaced monsters, monster stats,
+  `creature_id` and map names are not sent.
+- **Live updates:** Server-Sent Events from `src/battle-hub.js`. Connections are
+  held in memory, so run **one** pm2 instance (fork mode, no cluster).
+- **Storage:** `battles.state_json` holds the whole table state (tokens carry a
+  `creature_id`), validated by `src/validation/battle.js`; `version` prevents two
+  admin tabs overwriting each other. Maps: `battle_maps` + files in
+  `public/uploads/maps/` (not part of `db:backup`).
+- **Monster stats:** `creatures.speed_ft`, `speed_note`, `perception` (initiative
+  bonus). `npm run monsters:stats` fills empty ones from `db/data/creature-stats.json`.
+- **nginx:** `client_max_body_size` must allow map images (up to 40 MB).

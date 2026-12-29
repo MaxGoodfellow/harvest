@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speltafel</title>
+  <link rel="stylesheet" href="<%= basePath %>/css/battle.css" />
+</head>
+<body class="player" data-base="<%= basePath %>">
+  <main id="board" aria-label="Speelbord">
+    <div id="wait"><h2>Even wachten</h2><p>De tafel wordt gedekt.</p></div>
+    <div id="conn" role="alert" hidden>Verbinding kwijt, opnieuw proberen…</div>
+  </main>
+  <aside>
+    <div class="pane" id="pfight"></div>
+    <footer><span id="round"></span><a href="<%= basePath %>/battle">DM</a></footer>
+  </aside>
+  <script src="<%= basePath %>/js/battle-rules.js"></script>
+  <script src="<%= basePath %>/js/battle-board.js"></script>
+  <script src="<%= basePath %>/js/table.js"></script>
+</body>
+</html>

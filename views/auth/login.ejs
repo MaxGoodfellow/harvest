@@ -14,6 +14,7 @@
   <main class="login-page">
     <h1>Harvest</h1>
     <% if (error) { %><div class="warning"><%= error %></div><% } %>
+    <% if (notConfigured) { %><div class="warning">No login has been set yet. Run <code>npm run auth:setup</code> and restart the app.</div><% } %>
     <form method="post" action="<%= basePath %>/login">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
       <label>Username
@@ -24,6 +25,7 @@
       </label>
       <button type="submit">Log in</button>
     </form>
+    <p class="login-back"><a href="<%= basePath %>/">Naar het spelersscherm</a></p>
   </main>
 </body>
 </html>

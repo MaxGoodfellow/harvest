@@ -19,6 +19,9 @@ const sessionsRouter = require('./routes/sessions');
 const craftingRouter = require('./routes/crafting');
 const importExportRouter = require('./routes/importExport');
 const settingsRouter = require('./routes/settings');
+const battleRouter = require('./routes/battle');
+const tableRouter = require('./routes/table');
+const battleHub = require('./battle-hub');
 const { formatCp, formatMinutes, formatMinutesRange } = require('./lib/money');
 
 const BASE_PATH = process.env.BASE_PATH || '';
@@ -82,6 +85,9 @@ router.get('/health', async (req, res) => {
   }
 });
 
+// The players' page: public, read-only, no session.
+router.use('/', tableRouter);
+
 router.use(buildSessionMiddleware());
 router.use((req, res, next) => {
   res.locals.isAuthenticated = Boolean(req.session.isAuthenticated);
@@ -97,8 +103,8 @@ router.use('/', authRouter);
 
 router.use(auth);
 
-router.get('/', (req, res) => res.redirect(`${BASE_PATH}/dashboard`));
 router.use('/dashboard', dashboardRouter);
+router.use('/battle', battleRouter);
 router.use('/monsters/api', apiLimiter);
 router.use('/monsters', monstersRouter);
 router.use('/calculator', apiLimiter, calculatorRouter);
@@ -133,6 +139,7 @@ const server = app.listen(PORT, HOST, () => {
 
 function shutdown(signal) {
   console.log(`${signal} received, shutting down...`);
+  battleHub.closeAll();
   server.close(async () => {
     await pool.end();
     process.exit(0);

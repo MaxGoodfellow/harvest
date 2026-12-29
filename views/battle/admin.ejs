@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gevechtskaart · Harvest</title>
+  <link rel="stylesheet" href="<%= basePath %>/css/battle.css" />
+</head>
+<body data-base="<%= basePath %>" data-csrf="<%= csrfToken %>">
+  <header class="bar">
+    <h1>Gevechtskaart</h1>
+    <a href="<%= basePath %>/dashboard">Harvest</a>
+    <a href="<%= basePath %>/" target="_blank" rel="noopener">Spelersscherm</a>
+    <label class="live"><input type="checkbox" id="live" />Spelers kijken mee</label>
+    <button id="undo" disabled title="Ctrl+Z">Ongedaan maken</button>
+    <button id="fresh">Nieuw gevecht</button>
+    <% if (isAuthenticated) { %>
+      <form method="post" action="<%= basePath %>/logout">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <button type="submit">Uitloggen</button>
+      </form>
+    <% } %>
+  </header>
+
+  <main id="board" aria-label="Speelbord">
+    <div id="empty" hidden>
+      <h2>Leg de kaart op tafel</h2>
+      <p>Laad een afbeelding van je plattegrond in. Slepen naar dit vlak of plakken werkt ook. Bestaande vakjes worden zo mogelijk herkend.</p>
+      <div><button class="main" data-a="pick">Plattegrond inladen</button><button data-a="blank">Leeg grid</button></div>
+    </div>
+    <div id="hint" role="status" hidden><span></span><button data-a="stop">Stop</button></div>
+    <div id="toast" role="status" hidden></div>
+    <div id="conn" role="alert" hidden></div>
+  </main>
+
+  <aside>
+    <nav role="tablist">
+      <button role="tab" id="tab-fight" data-tab="fight">Gevecht</button>
+      <button role="tab" id="tab-add" data-tab="add">Toevoegen</button>
+      <button role="tab" id="tab-map" data-tab="map">Kaart</button>
+    </nav>
+    <div class="pane" id="pfight"></div>
+    <div class="pane" id="padd" hidden>
+      <form id="add" autocomplete="off">
+        <div class="seg">
+          <label><input type="radio" name="kind" id="k-pc" value="pc" checked />Avonturier</label>
+          <label><input type="radio" name="kind" id="k-mon" value="mon" />Monster of NPC</label>
+        </div>
+        <label class="lab"><span id="l-name">Naam</span><input id="a-name" required maxlength="150" /></label>
+        <div id="found" class="found" hidden></div>
+        <p id="linked" class="linked" hidden></p>
+        <div class="f">
+          <label>Grootte<select id="a-size"></select></label>
+          <label>Speed (ft)<input id="a-speed" type="number" min="0" max="500" step="5" value="25" required /></label>
+          <label id="l-init">Initiatief<input id="a-init" type="number" step="any" placeholder="later" /></label>
+          <label id="l-mod" hidden>Initiatiefbonus<input id="a-mod" type="number" value="0" /></label>
+          <label id="l-count" hidden>Aantal<input id="a-count" type="number" min="1" max="30" value="1" /></label>
+        </div>
+        <label class="chk" id="l-hid" hidden><input type="checkbox" id="a-hid" />Nog verborgen voor spelers</label>
+        <button class="main" id="a-go">Toevoegen en plaatsen</button>
+        <p class="dim" id="a-note"></p>
+      </form>
+    </div>
+    <div class="pane" id="pmap" hidden></div>
+  </aside>
+  <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+
+  <script src="<%= basePath %>/js/battle-rules.js"></script>
+  <script src="<%= basePath %>/js/battle-board.js"></script>
+  <script src="<%= basePath %>/js/battle-grid-detect.js"></script>
+  <script src="<%= basePath %>/js/battle-admin.js"></script>
+</body>
+</html>

@@ -16,7 +16,8 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 function verifyToken(req, res, next) {
   if (SAFE_METHODS.has(req.method)) return next();
 
-  const submitted = req.body && req.body._csrf;
+  // Forms send the field; fetch() calls (battle map) send the header.
+  const submitted = (req.body && req.body._csrf) || req.get('x-csrf-token');
   const expected = req.session.csrfToken;
   if (!expected || !submitted || submitted !== expected) {
     return res.status(403).render('errors/500', {

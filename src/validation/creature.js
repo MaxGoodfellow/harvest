@@ -14,6 +14,12 @@ const creatureSchema = z.object({
   required_proficiency: z
     .enum(['Untrained', 'Trained', 'Expert', 'Master', 'Legendary'])
     .default('Trained'),
+  speed_ft: z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? null : v),
+    z.coerce.number().int().min(0).max(500).nullable()
+  ),
+  speed_note: z.preprocess((v) => (v === '' || v === undefined ? null : v), z.string().max(200).nullable()),
+  perception: optionalInt(),
   campaign_id: optionalInt(),
   source_id: optionalInt(),
   location_id: optionalInt(),

@@ -17,6 +17,7 @@ async function loginViewData(extra) {
   const settings = await lookups.settings();
   return {
     title: 'Log in',
+    notConfigured: !process.env.ADMIN_PASSWORD_HASH,
     layout: false,
     backgroundImage: settings.login_background_image || null,
     ...extra,

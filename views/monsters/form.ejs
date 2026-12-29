@@ -61,6 +61,21 @@
     </select>
   </label>
 
+  <label>Speed (ft)
+    <input type="number" name="speed_ft" min="0" max="500" step="5" value="<%= creature.speed_ft ?? '' %>" />
+  </label>
+  <%- err('speed_ft') %>
+
+  <label>Speed details
+    <input type="text" name="speed_note" maxlength="200" placeholder="25 ft, fly 40 ft" value="<%= creature.speed_note || '' %>" />
+  </label>
+  <%- err('speed_note') %>
+
+  <label>Perception (initiative bonus on the battle map)
+    <input type="number" name="perception" value="<%= creature.perception ?? '' %>" />
+  </label>
+  <%- err('perception') %>
+
   <label>Campaign
     <select name="campaign_id">
       <option value="">—</option>

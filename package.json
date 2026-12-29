@@ -20,7 +20,10 @@
     "test": "node --test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "auth:hash": "node src/scripts/hashPassword.js"
+    "auth:hash": "node src/scripts/hashPassword.js",
+    "auth:setup": "node src/scripts/setupAuth.js",
+    "monsters:stats": "node src/scripts/fillCreatureStats.js",
+    "battle:import": "node src/scripts/importBattle.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

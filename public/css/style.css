@@ -221,6 +221,10 @@ main.login-page {
   z-index: 2;
 }
 
+.login-back {
+  text-align: center;
+}
+
 .bg-preview {
   width: 100%;
   max-width: 480px;

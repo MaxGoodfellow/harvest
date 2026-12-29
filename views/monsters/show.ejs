@@ -8,6 +8,11 @@
   <% if (creature.archived_at) { %><span class="chip">Archived</span><% } %>
 </p>
 
+<p>
+  Speed <%= creature.speed_note || (creature.speed_ft !== null ? creature.speed_ft + ' ft' : '—') %> ·
+  Perception <%= creature.perception === null ? '—' : (creature.perception >= 0 ? '+' : '') + creature.perception %>
+</p>
+
 <p>Tags: <%= creature.tags.map(t => t.name).join(', ') || '—' %></p>
 
 <% if (showHumanoidWarning) { %>
